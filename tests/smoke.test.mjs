@@ -13,3 +13,13 @@ test('公的情報源リンクがある', () => {
 test('公開サイトにGit情報がない', () => {
   assert.doesNotMatch(main, /github/i);
 });
+test('追加実データ（stats2・最低賃金）がある', () => {
+  const stats2 = JSON.parse(readFileSync(new URL('../public/data/stats2.json', import.meta.url), 'utf8'));
+  assert.equal(stats2.fetchedAt, '2026-12-20');
+  assert.ok(stats2.indicators.length >= 40);
+  const wage = JSON.parse(readFileSync(new URL('../public/data/minimum-wage.json', import.meta.url), 'utf8'));
+  assert.equal(wage.records.length, 47);
+  assert.match(wage.source, /厚生労働省/);
+  assert.match(main, /stats2\.json/);
+  assert.match(main, /minimum-wage\.json/);
+});

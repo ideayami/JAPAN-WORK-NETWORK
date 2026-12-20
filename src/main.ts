@@ -297,9 +297,14 @@ async function renderData(): Promise<void> {
   root.replaceChildren(page);
   let data: StatsData;
   try {
-    const res = await fetch('data/stats.json');
+    const [res, res2] = await Promise.all([fetch('data/stats.json'), fetch('data/stats2.json')]);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = (await res.json()) as StatsData;
+    if (res2.ok) {
+      const extra = (await res2.json()) as StatsData;
+      const codes = new Set(data.indicators.map((i) => i.code));
+      data.indicators = [...data.indicators, ...extra.indicators.filter((i) => !codes.has(i.code))];
+    }
   } catch {
     status.textContent = 'データの読み込みに失敗しました（未取得）。時間をおいて再読み込みしてください。';
     return;
@@ -329,6 +334,29 @@ async function renderData(): Promise<void> {
   const latestWrap = el('div', 'table-wrap');
   const seriesWrap = el('div', 'table-wrap');
   page.append(controls, meta, el('h2', '', '最新値（都道府県別）'), latestWrap, el('h2', '', '推移（選択した都道府県）'), seriesWrap);
+  const wageWrap = el('div', 'table-wrap');
+  const wageStatus = el('p', 'meta', '地域別最低賃金を読み込んでいます…');
+  page.append(el('h2', '', '地域別最低賃金（令和8年度・都道府県別）'), wageStatus, wageWrap);
+  void (async () => {
+    try {
+      const res = await fetch('data/minimum-wage.json');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const wage = (await res.json()) as { source: string; sourceUrl: string; fetchedAt: string; license: string; note: string; records: Array<{ prefecture: string; amount: number; previousAmount: number | null; effectiveDate: string }> };
+      wageStatus.textContent = `出典：${wage.source}（${wage.sourceUrl}）／取得日：${wage.fetchedAt}／利用条件：${wage.license}／収録：${wage.records.length}件。${wage.note}`;
+      const table = el('table', 'data-table');
+      const head = el('tr', '');
+      ['都道府県', '最低賃金時間額（円）', '前年度額（円）', '発効年月日'].forEach((h) => head.append(el('th', '', h)));
+      table.append(head);
+      for (const r of [...wage.records].sort((a, b) => b.amount - a.amount)) {
+        const tr = el('tr', '');
+        tr.append(el('td', '', r.prefecture), el('td', '', r.amount.toLocaleString()), el('td', '', r.previousAmount === null ? 'データなし' : r.previousAmount.toLocaleString()), el('td', '', r.effectiveDate));
+        table.append(tr);
+      }
+      wageWrap.replaceChildren(table);
+    } catch {
+      wageStatus.textContent = '地域別最低賃金の読み込みに失敗しました（未取得）。厚生労働省の公式ページで確認してください。';
+    }
+  })();
   const fmt = (v: number | null): string => (v === null ? 'データなし' : v.toLocaleString());
   const draw = (): void => {
     const ind = data.indicators[Number(indSelect.value)] ?? data.indicators[0]!;
