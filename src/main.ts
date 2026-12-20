@@ -11,6 +11,17 @@ const SOURCES = [
   { name: 'ハローワークインターネットサービス', url: 'https://www.hellowork.mhlw.go.jp/', note: '公開求人・職業紹介関連情報' },
   { name: 'e-Stat（政府統計）', url: 'https://www.e-stat.go.jp/', note: '労働力・雇用統計' },
   { name: 'gBizINFO', url: 'https://info.gbiz.go.jp/', note: '企業情報' },
+  { name: 'ハロートレーニング（厚生労働省）', url: 'https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/koyou_roudou/jinzaikaihatsu/hellotraining_top.html', note: '公共職業訓練・求職者支援訓練の公式案内' },
+  { name: '職業情報提供サイト（job tag）', url: 'https://shigoto.mhlw.go.jp/User/', note: '500を超える職業の仕事内容・スキル等の公式情報' },
+];
+
+const TRAINING_SOURCES = [
+  { name: 'ハロートレーニング（厚生労働省）', url: 'https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/koyou_roudou/jinzaikaihatsu/hellotraining_top.html', target: '仕事を探している方', summary: '公共職業訓練と求職者支援訓練の総称で、希望する仕事に必要な職業スキルや知識を習得できる公的制度です。受講希望者はハローワークへ相談します。' },
+  { name: 'ハロートレーニングについて知る（特設サイト）', url: 'https://www.mhlw.go.jp/hellotraining/about/', target: '離職者・求職者', summary: '雇用保険を受給している方向けの公共職業訓練と、受給していない方向けの求職者支援訓練の違いや受講までの流れを紹介しています。原則受講料無料で、テキスト代は自己負担になる場合があります。' },
+  { name: '求職者支援制度のご案内（厚生労働省）', url: 'https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/koyou_roudou/koyou/kyushokusha_shien/index.html', target: '雇用保険を受給できない求職者など', summary: '要件を満たす場合、月10万円の職業訓練受講給付金を受けながら無料の職業訓練を受講できる制度です。要件・給付額の最新条件は公式ページとハローワークで確認してください。' },
+  { name: 'キャリア形成・リスキリング推進事業（ジョブ・カード）', url: 'https://carigaku.mhlw.go.jp/', target: 'キャリアプランを整理したい方', summary: 'ジョブ・カードは生涯を通じたキャリア・プランニングと職業能力証明のツールです。キャリアコンサルティング等の支援は公式サイトで申込方法を確認してください。' },
+  { name: '職業情報提供サイト（job tag）', url: 'https://shigoto.mhlw.go.jp/User/', target: '職業・スキルを調べたい方', summary: '500を超える職業について、仕事内容・タスク・スキル等の観点から職業情報を提供する厚生労働省のサイトです。自己診断ツールも案内されています。' },
+  { name: 'ハローワークインターネットサービス', url: 'https://www.hellowork.mhlw.go.jp/', target: '求人・訓練を相談したい方', summary: '公開求人の検索や職業紹介関連情報を確認できます。職業訓練の受講申込みは、原則として住所地を管轄するハローワークで行います。' },
 ];
 
 
@@ -34,7 +45,7 @@ const TYPE_INFO: Record<string, { summary: string; check: string; source: string
   '住み込み・寮付き': { summary: '住居が付く勤務形態で、季節雇用や出稼ぎ求人でも見られます。住居費等の控除は労使協定等に基づく必要があります。', check: '寮費・食費の控除額・退職時の退去条件を確認', source: 'ハローワークインターネットサービス', url: 'https://www.hellowork.mhlw.go.jp/' },
 };
 
-interface Job { title: string; company: string; region: string; type: string; salary: string; description: string; website: string; status: string }
+interface Job { id: string; title: string; company: string; region: string; type: string; salary: string; description: string; website: string; status: string; createdAt: string; updatedAt: string }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -53,6 +64,7 @@ app.innerHTML = `
         <a href="#/types">働き方</a>
         <a href="#/regions">地域別</a>
         <a href="#/register">求人登録</a>
+        <a href="#/training">職業訓練・相談</a>
         <a href="#/mypage">マイページ</a>
         <a href="#/data">実データ</a>
         <a href="#/sources">データソース</a>
@@ -75,9 +87,45 @@ function notice(): HTMLElement {
 
 function loadJobs(): Job[] {
   try {
-    const parsed = JSON.parse(localStorage.getItem('japan-work-network:jobs') ?? '[]') as Job[];
-    return Array.isArray(parsed) ? parsed : [];
+    const parsed = JSON.parse(localStorage.getItem('japan-work-network:jobs') ?? '[]') as Array<Partial<Job>>;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((j, i) => ({
+      id: j.id || `legacy-${i}-${(j.title ?? '').length}-${(j.company ?? '').length}`,
+      title: j.title ?? '', company: j.company ?? '', region: j.region ?? '', type: j.type ?? '未入力',
+      salary: j.salary ?? '', description: j.description ?? '', website: j.website ?? '',
+      status: j.status ?? '企業自己申告・未確認', createdAt: j.createdAt ?? '未確認', updatedAt: j.updatedAt ?? j.createdAt ?? '未確認',
+    }));
   } catch { return []; }
+}
+function saveJobs(jobs: Job[]): void { localStorage.setItem('japan-work-network:jobs', JSON.stringify(jobs)); }
+function loadFavorites(): string[] {
+  try { const v = JSON.parse(localStorage.getItem('japan-work-network:favorites') ?? '[]') as string[]; return Array.isArray(v) ? v : []; } catch { return []; }
+}
+function toggleFavorite(id: string): void {
+  const favs = loadFavorites();
+  localStorage.setItem('japan-work-network:favorites', JSON.stringify(favs.includes(id) ? favs.filter((f) => f !== id) : [...favs, id]));
+}
+function jobCard(job: Job, onChange?: () => void): HTMLElement {
+  const card = el('article', 'card');
+  const fav = loadFavorites().includes(job.id);
+  card.append(el('h3', '', job.title || 'タイトル未入力'),
+    el('p', '', `企業名：${job.company || '未入力'}／勤務地：${job.region || '未入力'}`),
+    el('p', '', `雇用形態：${job.type}／給与・報酬：${job.salary || '未入力（未確認）'}`),
+    el('p', '', job.description || '仕事内容：未入力（未確認）'),
+    el('p', 'meta', `企業確認状況：${job.status}／出典：企業自己申告（このブラウザ内）／登録日：${job.createdAt}／更新日：${job.updatedAt}`));
+  const row = el('div', 'row');
+  const detail = el('a', 'button secondary', '求人詳細'); detail.href = `#/job/${encodeURIComponent(job.id)}`;
+  const company = el('a', 'button secondary', '企業ページ'); company.href = `#/company/${encodeURIComponent(job.company)}`;
+  const favBtn = el('button', 'button secondary', fav ? 'お気に入り解除' : 'お気に入りに保存'); favBtn.type = 'button';
+  favBtn.addEventListener('click', () => { toggleFavorite(job.id); if (onChange) onChange(); else route(); });
+  row.append(detail, company, favBtn);
+  if (job.website) {
+    const link = el('a', 'button secondary', '公式応募ページ');
+    link.href = job.website; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    row.append(link);
+  } else row.append(el('span', 'meta', '公式応募ページ：未入力（未確認）'));
+  card.append(row);
+  return card;
 }
 
 function sourceCards(): HTMLElement {
@@ -102,6 +150,8 @@ function renderHome(): void {
     ['地域別雇用情報', '47都道府県の求人情報', '#/regions'],
     ['求人登録', '企業が求人を登録（このブラウザ内）', '#/register'],
     ['求職者マイページ', '希望条件・スキルを保存（このブラウザ内・非公開）', '#/mypage'],
+    ['職業訓練・相談', 'ハロートレーニング・ジョブ・カード等の公式案内', '#/training'],
+    ['実データ', '雇用統計・最低賃金の公式データ', '#/data'],
     ['データソース', '公的情報源と利用条件', '#/sources'],
   ];
   for (const [title, text, href] of cards) {
@@ -118,34 +168,111 @@ function renderHome(): void {
 function renderSearch(): void {
   const page = el('section', '');
   page.append(el('h1', '', '全国求人検索'), notice(),
-    el('p', '', '公的データの自動取得は利用条件確認後に段階実装します。現在はこのブラウザに登録した求人を検索できます。'));
+    el('p', '', '公的データの自動取得は利用条件確認後に段階実装します。現在はこのブラウザに登録した求人を、キーワード・都道府県・雇用形態・お気に入りで絞り込めます。'));
   const search = el('input', 'input');
-  search.placeholder = '求人タイトル・企業名・地域で検索';
-  search.setAttribute('aria-label', '求人タイトル・企業名・地域で検索');
+  search.placeholder = '求人タイトル・企業名・地域・仕事内容で検索';
+  search.setAttribute('aria-label', '求人タイトル・企業名・地域・仕事内容で検索');
+  const prefSelect = el('select', 'input'); prefSelect.setAttribute('aria-label', '都道府県で絞り込み');
+  const allPref = el('option', '', 'すべての都道府県'); allPref.value = ''; prefSelect.append(allPref);
+  for (const pref of PREFECTURES) { const opt = el('option', '', pref); opt.value = pref; prefSelect.append(opt); }
+  const typeSelect = el('select', 'input'); typeSelect.setAttribute('aria-label', '雇用形態で絞り込み');
+  const allType = el('option', '', 'すべての雇用形態'); allType.value = ''; typeSelect.append(allType);
+  for (const t of EMPLOYMENT_TYPES) { const opt = el('option', '', t); opt.value = t; typeSelect.append(opt); }
+  const favLabel = el('label', 'meta', ' お気に入りのみ表示');
+  const favOnly = el('input', ''); favOnly.type = 'checkbox'; favOnly.setAttribute('aria-label', 'お気に入りのみ表示');
+  favLabel.prepend(favOnly);
+  const clear = el('button', 'button secondary', '絞り込みを解除'); clear.type = 'button';
+  const controls = el('div', 'row'); controls.append(search, prefSelect, typeSelect, favLabel, clear);
+  const count = el('p', 'meta', '');
   const list = el('div', 'card-grid');
   const draw = () => {
     list.replaceChildren();
     const q = search.value.trim();
-    const found = loadJobs().filter((j) => !q || j.title.includes(q) || j.company.includes(q) || j.region.includes(q) || j.type.includes(q) || j.description.includes(q));
-    for (const job of found) {
-      const card = el('article', 'card');
-      card.append(el('h3', '', job.title),
-        el('p', '', `企業名：${job.company || '未入力'}／勤務地：${job.region || '未入力'}`),
-        el('p', '', `雇用形態：${job.type}／給与・報酬：${job.salary || '未入力'}`),
-        el('p', '', job.description || '仕事内容：未入力'),
-        el('p', 'meta', `企業確認状況：${job.status}／出典：企業自己申告（このブラウザ内）`));
-      if (job.website) {
-        const link = el('a', 'button secondary', '公式応募ページ');
-        link.href = job.website; link.target = '_blank'; link.rel = 'noopener noreferrer';
-        card.append(link);
-      }
-      list.append(card);
-    }
-    if (!found.length) list.append(el('p', '', '該当する求人がありません。求人登録から登録できます。'));
+    const favs = loadFavorites();
+    const jobs = loadJobs();
+    const found = jobs.filter((j) =>
+      (!q || j.title.includes(q) || j.company.includes(q) || j.region.includes(q) || j.type.includes(q) || j.description.includes(q)) &&
+      (!prefSelect.value || j.region.includes(prefSelect.value)) &&
+      (!typeSelect.value || j.type === typeSelect.value) &&
+      (!favOnly.checked || favs.includes(j.id)));
+    count.textContent = `登録求人 ${jobs.length}件中 ${found.length}件を表示（このブラウザ内・企業自己申告）`;
+    for (const job of found) list.append(jobCard(job, draw));
+    if (!found.length) list.append(el('p', '', '該当する求人がありません。絞り込みを解除するか、求人登録から登録できます。'));
   };
   search.addEventListener('input', draw);
+  prefSelect.addEventListener('change', draw);
+  typeSelect.addEventListener('change', draw);
+  favOnly.addEventListener('change', draw);
+  clear.addEventListener('click', () => { search.value = ''; prefSelect.value = ''; typeSelect.value = ''; favOnly.checked = false; draw(); });
   draw();
-  page.append(search, list);
+  page.append(controls, count, list);
+  root.replaceChildren(page);
+}
+
+function renderJobDetail(id: string): void {
+  const page = el('section', '');
+  const job = loadJobs().find((j) => j.id === id);
+  page.append(el('h1', '', '求人詳細'), notice());
+  if (!job) {
+    page.append(el('p', '', 'この求人は見つかりませんでした（このブラウザ内の登録のみ表示できます）。'));
+    const back = el('a', 'button secondary', '求人検索へ戻る'); back.href = '#/search'; page.append(back);
+    root.replaceChildren(page); return;
+  }
+  page.append(jobCard(job));
+  const check = el('article', 'card');
+  check.append(el('h2', '', '応募前の確認チェック'),
+    el('p', '', `給与・報酬：${job.salary || '未入力（未確認）— 応募前に公式応募ページや労働条件通知書で確認してください'}`),
+    el('p', '', `勤務地：${job.region || '未入力（未確認）'}`),
+    el('p', '', `企業確認状況：${job.status}。企業自己申告のため、会社名・所在地・連絡先を公式情報でも確認してください。`),
+    el('p', '', '応募にあたって保証金・研修費・物品購入などの金銭を要求された場合は、支払わずにハローワークや消費生活センター等へ相談してください。'));
+  page.append(check);
+  const reportCard = el('article', 'card');
+  reportCard.append(el('h2', '', 'この求人を通報（このブラウザ内に記録）'),
+    el('p', 'meta', '通報内容はこのブラウザ内にのみ記録され、運営者へ自動送信されません。緊急性のある被害は警察・消費生活センター・ハローワークへ直接相談してください。'));
+  const reason = el('select', 'input'); reason.setAttribute('aria-label', '通報理由');
+  for (const r of ['金銭要求がある', '企業情報が確認できない', '労働条件が実態と異なる疑い', 'その他']) { const opt = el('option', '', r); opt.value = r; reason.append(opt); }
+  const detail = el('input', 'input'); detail.placeholder = '通報の詳細（任意・個人情報は書かない）';
+  const submit = el('button', 'button secondary', '通報を記録する'); submit.type = 'button';
+  const message = el('p', 'meta', '');
+  submit.addEventListener('click', () => {
+    let reports: unknown[] = [];
+    try { const v = JSON.parse(localStorage.getItem('japan-work-network:reports') ?? '[]') as unknown[]; if (Array.isArray(v)) reports = v; } catch { reports = []; }
+    reports.unshift({ jobId: job.id, title: job.title, company: job.company, reason: reason.value, detail: detail.value.trim(), reportedAt: new Date().toISOString().slice(0, 10), status: '未確認（このブラウザ内）' });
+    localStorage.setItem('japan-work-network:reports', JSON.stringify(reports));
+    message.textContent = '通報をこのブラウザ内に記録しました（運営者へは送信されていません）。';
+  });
+  reportCard.append(reason, detail, submit, message);
+  page.append(reportCard);
+  root.replaceChildren(page);
+}
+
+function renderCompany(name: string): void {
+  const page = el('section', '');
+  const jobs = loadJobs().filter((j) => j.company === name);
+  page.append(el('h1', '', name || '企業名未入力'), notice(),
+    el('p', '', `このブラウザ内に登録された求人：${jobs.length}件。企業確認状況は各求人の表示を確認してください（企業自己申告・未確認が基本です）。`),
+    el('p', 'meta', '企業情報は gBizINFO 等の公式情報でも確認できます。データソースページから公式ページを開けます。'));
+  const list = el('div', 'card-grid');
+  for (const job of jobs) list.append(jobCard(job, () => renderCompany(name)));
+  if (!jobs.length) list.append(el('p', '', 'この企業の登録求人はありません。'));
+  page.append(list);
+  root.replaceChildren(page);
+}
+
+function renderTraining(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '職業訓練・キャリア相談'), notice(),
+    el('p', 'lead', '公的職業訓練やキャリア相談の公式案内をまとめました。受講可否・給付金の要件・募集期間は制度ごとに異なるため、必ず公式ページとハローワークで最新条件を確認してください。本サイトは申込みの仲介を行いません。'));
+  const grid = el('div', 'card-grid');
+  for (const item of TRAINING_SOURCES) {
+    const card = el('article', 'card');
+    const link = el('a', 'button secondary', '公式ページを開く');
+    link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    card.append(el('h3', '', item.name), el('p', '', `対象：${item.target}`), el('p', '', item.summary),
+      el('p', 'meta', '確認日：2026-12-21／確認状態：公式情報で確認（公式ページへのリンク。コース情報の自動取得は利用条件を確認できたものから段階実装）'), link);
+    grid.append(card);
+  }
+  page.append(grid);
   root.replaceChildren(page);
 }
 
@@ -185,9 +312,14 @@ async function renderRegions(): Promise<void> {
   root.replaceChildren(page);
   const jobs = loadJobs();
   let stats: StatsData | null = null;
+  let wages = new Map<string, { amount: number; effectiveDate: string }>();
   try {
-    const res = await fetch('data/stats.json');
+    const [res, wageRes] = await Promise.all([fetch('data/stats.json'), fetch('data/minimum-wage.json')]);
     if (res.ok) stats = (await res.json()) as StatsData;
+    if (wageRes.ok) {
+      const wage = (await wageRes.json()) as { records: Array<{ prefecture: string; amount: number; effectiveDate: string }> };
+      wages = new Map(wage.records.map((r) => [r.prefecture, r]));
+    }
   } catch { stats = null; }
   const latestOf = (name: string, pref: string): string => {
     if (!stats) return '統計の読み込みに失敗しました';
@@ -199,7 +331,7 @@ async function renderRegions(): Promise<void> {
     return text;
   };
   status.textContent = stats
-    ? `出典：${stats.source}／取得日：${stats.fetchedAt}／利用条件：${stats.license}／確認状態：公式統計で確認`
+    ? `出典：${stats.source}／取得日：${stats.fetchedAt}／利用条件：${stats.license}／確認状態：公式統計で確認。最低賃金は厚生労働省の令和8年度公表値です`
     : '公式統計の読み込みに失敗しました。実データページで再確認してください。';
   const draw = () => {
     list.replaceChildren();
@@ -209,6 +341,7 @@ async function renderRegions(): Promise<void> {
       card.append(el('h3', '', pref),
         el('p', '', `有効求人倍率：${latestOf('有効求人倍率', pref)}`),
         el('p', '', `就業者数（国勢調査）：${latestOf('就業者数（国勢調査）', pref)}`),
+        el('p', '', wages.has(pref) ? `地域別最低賃金（令和8年度）：${wages.get(pref)!.amount.toLocaleString()}円（発効 ${wages.get(pref)!.effectiveDate}・厚生労働省）` : '地域別最低賃金：データなし'),
         el('p', '', `登録求人：${count}件（このブラウザ内）`));
       list.append(card);
     }
@@ -237,9 +370,13 @@ function renderRegister(): void {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const jobs = loadJobs();
-    jobs.unshift({ title: title.value.trim(), company: company.value.trim(), region: region.value.trim(), type: type.value, salary: salary.value.trim(), description: description.value.trim(), website: website.value.trim(), status: '企業自己申告・未確認' });
-    localStorage.setItem('japan-work-network:jobs', JSON.stringify(jobs));
-    message.textContent = '登録しました。全国求人検索で確認できます。';
+    const today = new Date().toISOString().slice(0, 10);
+    const suspicious = /保証金|前払い|登録料|研修費を支払|物品購入/.test(`${title.value} ${description.value}`);
+    jobs.unshift({ id: `job-${Date.now()}`, title: title.value.trim(), company: company.value.trim(), region: region.value.trim(), type: type.value, salary: salary.value.trim(), description: description.value.trim(), website: website.value.trim(), status: suspicious ? '企業自己申告・未確認（金銭要求の疑い・要確認）' : '企業自己申告・未確認', createdAt: today, updatedAt: today });
+    saveJobs(jobs);
+    message.textContent = suspicious
+      ? '登録しましたが、金銭要求を疑わせる表現があるため「要確認」として表示します。全国求人検索で確認できます。'
+      : '登録しました。全国求人検索で確認できます。';
     form.reset();
   });
   page.append(form);
@@ -264,7 +401,13 @@ function renderMypage(): void {
     localStorage.setItem(key, JSON.stringify({ desired: desired.value.trim(), skills: skills.value.trim() }));
     message.textContent = '保存しました（このブラウザ内・非公開）。';
   });
-  page.append(form);
+  page.append(form, el('h2', '', 'お気に入りの求人'));
+  const favs = loadFavorites();
+  const favJobs = loadJobs().filter((j) => favs.includes(j.id));
+  const list = el('div', 'card-grid');
+  for (const job of favJobs) list.append(jobCard(job, renderMypage));
+  if (!favJobs.length) list.append(el('p', '', 'お気に入りの求人はまだありません。求人検索で「お気に入りに保存」を押すとここに表示されます。'));
+  page.append(list);
   root.replaceChildren(page);
 }
 
@@ -328,8 +471,9 @@ async function renderData(): Promise<void> {
   const search = el('input', 'input');
   search.placeholder = '都道府県名で絞り込み';
   search.setAttribute('aria-label', '都道府県名で絞り込み');
+  const csvButton = el('button', 'button secondary', '最新値をCSVで保存'); csvButton.type = 'button';
   const controls = el('div', 'row');
-  controls.append(indSelect, prefSelect, search);
+  controls.append(indSelect, prefSelect, search, csvButton);
   const meta = el('p', 'meta');
   const latestWrap = el('div', 'table-wrap');
   const seriesWrap = el('div', 'table-wrap');
@@ -365,32 +509,55 @@ async function renderData(): Promise<void> {
     const latest = data.prefectures.map((pref, i) => {
       let value: number | null = null;
       let year: number | null = null;
-      (ind.rows[i] ?? []).forEach((v, j) => { if (v !== null) { value = v; year = ind.years[j] ?? null; } });
-      return { pref, value, year };
+      let prev: number | null = null;
+      (ind.rows[i] ?? []).forEach((v, j) => { if (v !== null) { prev = value; value = v; year = ind.years[j] ?? null; } });
+      const diff = value !== null && prev !== null ? value - prev : null;
+      return { pref, value, year, prev, diff };
     }).filter((r) => !q || r.pref.includes(q))
       .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
     const table = el('table', 'data-table');
     const head = el('tr', '');
-    ['都道府県', `最新値（${ind.unit}）`, '対象年'].forEach((h) => head.append(el('th', '', h)));
+    ['都道府県', `最新値（${ind.unit}）`, '対象年', `前回値との差（${ind.unit}）`].forEach((h) => head.append(el('th', '', h)));
     table.append(head);
     for (const r of latest) {
       const tr = el('tr', '');
-      tr.append(el('td', '', r.pref), el('td', '', fmt(r.value)), el('td', '', r.year === null ? 'データなし' : `${r.year}年`));
+      tr.append(el('td', '', r.pref), el('td', '', fmt(r.value)), el('td', '', r.year === null ? 'データなし' : `${r.year}年`), el('td', '', r.diff === null ? 'データなし' : `${r.diff > 0 ? '+' : ''}${r.diff.toLocaleString()}`));
       table.append(tr);
     }
     latestWrap.replaceChildren(table);
     const pi = Number(prefSelect.value);
     const stable = el('table', 'data-table');
     const shead = el('tr', '');
-    shead.append(el('th', '', '年'), el('th', '', `${data.prefectures[pi]}（${ind.unit}）`));
+    shead.append(el('th', '', '年'), el('th', '', `${data.prefectures[pi]}（${ind.unit}）`), el('th', '', `前回値との差（${ind.unit}）`));
     stable.append(shead);
+    let prevSeries: number | null = null;
     ind.years.forEach((year, j) => {
+      const v = ind.rows[pi]?.[j] ?? null;
+      const diff = v !== null && prevSeries !== null ? v - prevSeries : null;
+      if (v !== null) prevSeries = v;
       const tr = el('tr', '');
-      tr.append(el('td', '', `${year}年`), el('td', '', fmt(ind.rows[pi]?.[j] ?? null)));
+      tr.append(el('td', '', `${year}年`), el('td', '', fmt(v)), el('td', '', diff === null ? 'データなし' : `${diff > 0 ? '+' : ''}${diff.toLocaleString()}`));
       stable.append(tr);
     });
     seriesWrap.replaceChildren(stable);
   };
+  csvButton.addEventListener('click', () => {
+    const ind = data.indicators[Number(indSelect.value)] ?? data.indicators[0]!;
+    const esc = (v: string): string => `"${v.replace(/"/g, '""')}"`;
+    const lines = [['都道府県', '指標', '最新値', '単位', '対象年', '前回値との差', '出典', '取得日'].map(esc).join(',')];
+    data.prefectures.forEach((pref, i) => {
+      let value: number | null = null; let year: number | null = null; let prev: number | null = null;
+      (ind.rows[i] ?? []).forEach((v, j) => { if (v !== null) { prev = value; value = v; year = ind.years[j] ?? null; } });
+      const diff = value !== null && prev !== null ? value - prev : null;
+      lines.push([pref, ind.name, value === null ? '' : String(value), ind.unit, year === null ? '' : String(year), diff === null ? '' : String(diff), data.source, data.fetchedAt].map(esc).join(','));
+    });
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `japan-work-network-${ind.code}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
   indSelect.addEventListener('change', draw);
   prefSelect.addEventListener('change', draw);
   search.addEventListener('input', draw);
@@ -399,7 +566,10 @@ async function renderData(): Promise<void> {
 
 function route(): void {
   const hash = location.hash;
-  if (hash.startsWith('#/search')) renderSearch();
+  if (hash.startsWith('#/job/')) renderJobDetail(decodeURIComponent(hash.slice('#/job/'.length)));
+  else if (hash.startsWith('#/company/')) renderCompany(decodeURIComponent(hash.slice('#/company/'.length)));
+  else if (hash.startsWith('#/training')) renderTraining();
+  else if (hash.startsWith('#/search')) renderSearch();
   else if (hash.startsWith('#/types')) renderTypes();
   else if (hash.startsWith('#/regions')) void renderRegions();
   else if (hash.startsWith('#/register')) renderRegister();
