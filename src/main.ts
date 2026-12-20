@@ -13,6 +13,27 @@ const SOURCES = [
   { name: 'gBizINFO', url: 'https://info.gbiz.go.jp/', note: '企業情報' },
 ];
 
+
+const TYPE_INFO: Record<string, { summary: string; check: string; source: string; url: string }> = {
+  '正社員': { summary: '期間の定めのない労働契約でフルタイム勤務する形態が一般的です。名称は法律上の定義ではなく事業主ごとに内容が異なります。', check: '契約期間・勤務地・転勤の有無を労働条件通知書で確認', source: '東京都労働相談情報センター「正社員、パート・アルバイト、派遣社員、契約社員」', url: 'https://www.hataraku.metro.tokyo.lg.jp/sodan/sodan/r7dounaru5.pdf' },
+  '契約社員': { summary: '期間の定めのある労働契約（有期労働契約）で働く形態を指すことが多く、パートタイム・有期雇用労働法の対象です。', check: '契約期間・更新の有無と上限・無期転換の条件を確認', source: '東京都労働相談情報センター（同上）', url: 'https://www.hataraku.metro.tokyo.lg.jp/sodan/sodan/r7dounaru5.pdf' },
+  'パート・アルバイト': { summary: '1週間の所定労働時間が通常の労働者より短い短時間労働者が中心で、パートタイム・有期雇用労働法で不合理な待遇差が禁止されています。', check: '所定労働時間・社会保険の加入条件・賞与等の待遇を確認', source: '東京都労働相談情報センター（同上）', url: 'https://www.hataraku.metro.tokyo.lg.jp/sodan/sodan/r7dounaru5.pdf' },
+  '業務委託': { summary: '雇用契約ではなく、業務の委託・請負契約です。労働関係法令の適用は原則なく、フリーランス保護のための法令（取引適正化等）が関係します。', check: '契約書の報酬・支払期日・業務範囲・指揮命令の有無を確認', source: '厚生労働省', url: 'https://www.mhlw.go.jp/' },
+  '短期・単発': { summary: '短時間・単発で働くスポットワーク等が含まれます。労働契約の場合は有期契約労働者としての扱いになります。', check: '雇用主が誰か・賃金支払日・労災保険の適用を確認', source: '東京都労働相談情報センター（同上）', url: 'https://www.hataraku.metro.tokyo.lg.jp/sodan/sodan/r7dounaru5.pdf' },
+  '季節雇用': { summary: '季節労働者向けの求人区分がハローワークにあり、農林水産業や観光業など季節性のある仕事が対象です。', check: '就業期間・住み込み条件・社会保険の取扱いを確認', source: 'ハローワークインターネットサービス', url: 'https://www.hellowork.mhlw.go.jp/' },
+  '在宅勤務': { summary: '自宅で情報通信機器を使って働くテレワークの一形態です。厚生労働省のテレワークガイドラインで労働時間管理等が示されています。', check: '労働時間の把握方法・通信費等の費用負担・出社条件を確認', source: '厚生労働省「テレワークの適切な導入及び実施の推進のためのガイドライン」', url: 'https://www.mhlw.go.jp/content/11201250/000944727.pdf' },
+  'フルリモート': { summary: '原則として出社せずテレワークで勤務する形態で、企業ごとの制度設計によります。労働時間制度は通常の労働基準法の枠組みで扱われます。', check: '出社が必要な場合・勤務場所の制限・評価方法を確認', source: '厚生労働省テレワークガイドライン', url: 'https://www.mhlw.go.jp/content/11201250/000944727.pdf' },
+  'ハイブリッド勤務': { summary: '出社とテレワークを組み合わせる形態で、出社頻度等は企業ごとの制度によります。', check: '出社日数・交通費・テレワーク時の労働時間管理を確認', source: '厚生労働省テレワークガイドライン', url: 'https://www.mhlw.go.jp/content/11201250/000944727.pdf' },
+  '時短勤務': { summary: '所定労働時間を短くして働く形態です。育児・介護との両立支援として短時間勤務制度が法令・企業制度で設けられています。', check: '短縮できる時間・期間・賃金の取扱いを確認', source: '厚生労働省', url: 'https://www.mhlw.go.jp/' },
+  '副業・兼業': { summary: '厚生労働省「副業・兼業の促進に関するガイドライン」があり、労働時間の通算管理や健康管理が示されています。', check: '本業の就業規則・労働時間の通算・秘密保持義務を確認', source: '厚生労働省「副業・兼業の促進に関するガイドライン」', url: 'https://www.mhlw.go.jp/content/11201250/000944727.pdf' },
+  'プロジェクト単位': { summary: '法律上の雇用形態の名称ではなく、案件・期間を区切った募集の呼称です。実際は有期雇用か業務委託かで扱いが変わります。', check: '契約形態（雇用か委託か）・期間・終了後の扱いを確認', source: '東京都労働相談情報センター（名称は事業主ごとに異なる旨）', url: 'https://www.hataraku.metro.tokyo.lg.jp/sodan/sodan/r7dounaru5.pdf' },
+  'インターンシップ': { summary: '学生が企業等で就業体験を行うもので、ハローワーク等でも新卒・既卒向け情報とあわせて案内されます。報酬の有無で労働者性が問題になる場合があります。', check: '報酬・期間・採用選考との関係を確認', source: 'ハローワークインターネットサービス', url: 'https://www.hellowork.mhlw.go.jp/' },
+  '新卒採用': { summary: '新規学卒者向けの求人区分がハローワークにあり、求職登録なしでも条件検索ができます。', check: '応募資格（卒業年）・選考日程・入社時期を確認', source: 'ハローワークインターネットサービス', url: 'https://www.hellowork.mhlw.go.jp/' },
+  '中途採用': { summary: '既卒・経験者向けの一般求人が中心で、ハローワークでは一般求人としてフルタイム／パートで絞り込めます。', check: '必要な経験・免許資格・賃金を確認', source: 'ハローワークインターネットサービス', url: 'https://www.hellowork.mhlw.go.jp/' },
+  '地域限定勤務': { summary: '勤務地や転勤範囲を限定する企業ごとの制度上の呼称で、法律上の定義はありません。', check: '限定の範囲・転勤の可能性・待遇差の有無を確認', source: '東京都労働相談情報センター（名称は事業主ごとに異なる旨）', url: 'https://www.hataraku.metro.tokyo.lg.jp/sodan/sodan/r7dounaru5.pdf' },
+  '住み込み・寮付き': { summary: '住居が付く勤務形態で、季節雇用や出稼ぎ求人でも見られます。住居費等の控除は労使協定等に基づく必要があります。', check: '寮費・食費の控除額・退職時の退去条件を確認', source: 'ハローワークインターネットサービス', url: 'https://www.hellowork.mhlw.go.jp/' },
+};
+
 interface Job { title: string; company: string; region: string; type: string; salary: string; description: string; website: string; status: string }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
@@ -49,7 +70,7 @@ if (!rootElement) throw new Error('#page-root が見つかりません');
 const root: HTMLElement = rootElement;
 
 function notice(): HTMLElement {
-  return el('p', 'lead', '求人情報の重要項目が未入力の場合は未確認と明示します。応募は企業の公式応募ページへの誘導を基本とし、選別や雇用成立への仲介は行いません。');
+  return el('p', 'lead', '求人情報の重要項目が未入力の場合はその旨を表示します。応募は企業の公式応募ページへの誘導を基本とし、選別や雇用成立への仲介は行いません。');
 }
 
 function loadJobs(): Job[] {
@@ -65,7 +86,7 @@ function sourceCards(): HTMLElement {
     const card = el('article', 'card');
     const link = el('a', 'button secondary', '公式ページを開く');
     link.href = source.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-    card.append(el('h3', '', source.name), el('p', '', source.note), el('p', 'meta', '取得状況：公式ページへのリンク（自動取得は利用条件確認後に段階実装）'), link);
+    card.append(el('h3', '', source.name), el('p', '', source.note), el('p', 'meta', '確認日：2026-12-20／確認状態：公式情報で確認（公式ページへのリンク。データの自動取得は利用条件を確認できたものから段階実装）'), link);
     grid.append(card);
   }
   return grid;
@@ -109,9 +130,9 @@ function renderSearch(): void {
     for (const job of found) {
       const card = el('article', 'card');
       card.append(el('h3', '', job.title),
-        el('p', '', `企業名：${job.company || '未確認'}／勤務地：${job.region || '未確認'}`),
-        el('p', '', `雇用形態：${job.type}／給与・報酬：${job.salary || '未確認'}`),
-        el('p', '', job.description || '仕事内容：未確認'),
+        el('p', '', `企業名：${job.company || '未入力'}／勤務地：${job.region || '未入力'}`),
+        el('p', '', `雇用形態：${job.type}／給与・報酬：${job.salary || '未入力'}`),
+        el('p', '', job.description || '仕事内容：未入力'),
         el('p', 'meta', `企業確認状況：${job.status}／出典：企業自己申告（このブラウザ内）`));
       if (job.website) {
         const link = el('a', 'button secondary', '公式応募ページ');
@@ -137,36 +158,64 @@ function renderTypes(): void {
   for (const type of EMPLOYMENT_TYPES) {
     const card = el('article', 'card');
     const count = jobs.filter((j) => j.type === type).length;
+    const info = TYPE_INFO[type];
     card.append(el('h3', '', type), el('p', '', `登録求人：${count}件（このブラウザ内）`));
+    if (info) {
+      const link = el('a', 'button secondary', '出典（公式ページ）');
+      link.href = info.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      card.append(el('p', '', `概要：${info.summary}`), el('p', '', `確認ポイント：${info.check}`),
+        el('p', 'meta', `出典：${info.source}／確認日：2026-12-20／確認状態：公式情報で確認`), link);
+    }
     grid.append(card);
   }
   page.append(grid);
   root.replaceChildren(page);
 }
 
-function renderRegions(): void {
+async function renderRegions(): Promise<void> {
   const page = el('section', '');
   page.append(el('h1', '', '地域別雇用情報'), notice(),
-    el('p', '', '公的統計とシステム内の求人件数は別の指標として表示します。'));
+    el('p', '', '公的統計（有効求人倍率・就業者数）とシステム内の求人件数は別の指標として表示します。'));
+  const status = el('p', 'meta', '公式統計を読み込んでいます…');
   const search = el('input', 'input');
   search.placeholder = '都道府県名で検索';
   search.setAttribute('aria-label', '都道府県名で検索');
   const list = el('div', 'card-grid');
+  page.append(status, search, list);
+  root.replaceChildren(page);
   const jobs = loadJobs();
+  let stats: StatsData | null = null;
+  try {
+    const res = await fetch('data/stats.json');
+    if (res.ok) stats = (await res.json()) as StatsData;
+  } catch { stats = null; }
+  const latestOf = (name: string, pref: string): string => {
+    if (!stats) return '統計の読み込みに失敗しました';
+    const ind = stats.indicators.find((i) => i.name === name);
+    const pi = stats.prefectures.indexOf(pref);
+    if (!ind || pi < 0) return 'データなし';
+    let text = 'データなし';
+    (ind.rows[pi] ?? []).forEach((v, j) => { if (v !== null) text = `${v.toLocaleString()}${ind.unit}（${ind.years[j]}年）`; });
+    return text;
+  };
+  status.textContent = stats
+    ? `出典：${stats.source}／取得日：${stats.fetchedAt}／利用条件：${stats.license}／確認状態：公式統計で確認`
+    : '公式統計の読み込みに失敗しました。実データページで再確認してください。';
   const draw = () => {
     list.replaceChildren();
     for (const pref of PREFECTURES.filter((p) => p.includes(search.value.trim()))) {
       const card = el('article', 'card');
       const count = jobs.filter((j) => j.region.includes(pref)).length;
-      card.append(el('h3', '', pref), el('p', '', `登録求人：${count}件（このブラウザ内）／雇用統計：未取得`));
+      card.append(el('h3', '', pref),
+        el('p', '', `有効求人倍率：${latestOf('有効求人倍率', pref)}`),
+        el('p', '', `就業者数（国勢調査）：${latestOf('就業者数（国勢調査）', pref)}`),
+        el('p', '', `登録求人：${count}件（このブラウザ内）`));
       list.append(card);
     }
     if (!list.children.length) list.append(el('p', '', '該当する都道府県がありません。'));
   };
   search.addEventListener('input', draw);
   draw();
-  page.append(search, list);
-  root.replaceChildren(page);
 }
 
 function renderRegister(): void {
@@ -324,7 +373,7 @@ function route(): void {
   const hash = location.hash;
   if (hash.startsWith('#/search')) renderSearch();
   else if (hash.startsWith('#/types')) renderTypes();
-  else if (hash.startsWith('#/regions')) renderRegions();
+  else if (hash.startsWith('#/regions')) void renderRegions();
   else if (hash.startsWith('#/register')) renderRegister();
   else if (hash.startsWith('#/mypage')) renderMypage();
   else if (hash.startsWith('#/data')) void renderData();
