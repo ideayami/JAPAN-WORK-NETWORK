@@ -23,3 +23,21 @@ test('追加実データ（stats2・最低賃金）がある', () => {
   assert.match(main, /stats2\.json/);
   assert.match(main, /minimum-wage\.json/);
 });
+test('求人詳細・企業ページ・お気に入り・通報がある', () => {
+  assert.match(main, /renderJobDetail/);
+  assert.match(main, /renderCompany/);
+  assert.match(main, /japan-work-network:favorites/);
+  assert.match(main, /japan-work-network:reports/);
+  assert.match(main, /金銭要求の疑い・要確認/);
+});
+test('職業訓練・相談ページに公式リンクがある', () => {
+  assert.match(main, /hellotraining_top/);
+  assert.match(main, /kyushokusha_shien/);
+  assert.match(main, /shigoto\.mhlw\.go\.jp/);
+  assert.match(main, /確認日：2026-12-21/);
+});
+test('地域別最低賃金と統計CSV・前回比較がある', () => {
+  assert.match(main, /地域別最低賃金（令和8年度）/);
+  assert.match(main, /最新値をCSVで保存/);
+  assert.match(main, /前回値との差/);
+});
