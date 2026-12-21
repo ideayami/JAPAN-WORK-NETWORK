@@ -41,3 +41,12 @@ test('地域別最低賃金と統計CSV・前回比較がある', () => {
   assert.match(main, /最新値をCSVで保存/);
   assert.match(main, /前回値との差/);
 });
+test('雇用ダッシュボードと求人検索の並び替えがある', () => {
+  assert.match(main, /renderDashboard/);
+  assert.match(main, /有効求人倍率が高い都道府県/);
+  assert.match(main, /47都道府県の雇用指標をCSVで保存/);
+  assert.match(main, /更新日が新しい順/);
+  const wage = JSON.parse(readFileSync(new URL('../public/data/minimum-wage.json', import.meta.url), 'utf8'));
+  assert.equal(wage.fetchedAt, '2026-12-21');
+  assert.equal(wage.records.length, 47);
+});

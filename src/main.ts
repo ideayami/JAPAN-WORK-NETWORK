@@ -66,6 +66,7 @@ app.innerHTML = `
         <a href="#/register">求人登録</a>
         <a href="#/training">職業訓練・相談</a>
         <a href="#/mypage">マイページ</a>
+        <a href="#/dashboard">雇用ダッシュボード</a>
         <a href="#/data">実データ</a>
         <a href="#/sources">データソース</a>
         <a href="#/about">運用方針</a>
@@ -151,6 +152,7 @@ function renderHome(): void {
     ['求人登録', '企業が求人を登録（このブラウザ内）', '#/register'],
     ['求職者マイページ', '希望条件・スキルを保存（このブラウザ内・非公開）', '#/mypage'],
     ['職業訓練・相談', 'ハロートレーニング・ジョブ・カード等の公式案内', '#/training'],
+    ['雇用ダッシュボード', '有効求人倍率・最低賃金の都道府県ランキング', '#/dashboard'],
     ['実データ', '雇用統計・最低賃金の公式データ', '#/data'],
     ['データソース', '公的情報源と利用条件', '#/sources'],
   ];
@@ -181,8 +183,12 @@ function renderSearch(): void {
   const favLabel = el('label', 'meta', ' お気に入りのみ表示');
   const favOnly = el('input', ''); favOnly.type = 'checkbox'; favOnly.setAttribute('aria-label', 'お気に入りのみ表示');
   favLabel.prepend(favOnly);
+  const sortSelect = el('select', 'input'); sortSelect.setAttribute('aria-label', '並び順');
+  for (const [v, label] of [['new', '更新日が新しい順'], ['old', '更新日が古い順'], ['title', 'タイトル順']] as Array<[string, string]>) {
+    const opt = el('option', '', label); opt.value = v; sortSelect.append(opt);
+  }
   const clear = el('button', 'button secondary', '絞り込みを解除'); clear.type = 'button';
-  const controls = el('div', 'row'); controls.append(search, prefSelect, typeSelect, favLabel, clear);
+  const controls = el('div', 'row'); controls.append(search, prefSelect, typeSelect, sortSelect, favLabel, clear);
   const count = el('p', 'meta', '');
   const list = el('div', 'card-grid');
   const draw = () => {
@@ -195,6 +201,9 @@ function renderSearch(): void {
       (!prefSelect.value || j.region.includes(prefSelect.value)) &&
       (!typeSelect.value || j.type === typeSelect.value) &&
       (!favOnly.checked || favs.includes(j.id)));
+    found.sort((a, b) => sortSelect.value === 'title' ? a.title.localeCompare(b.title, 'ja')
+      : sortSelect.value === 'old' ? a.updatedAt.localeCompare(b.updatedAt)
+      : b.updatedAt.localeCompare(a.updatedAt));
     count.textContent = `登録求人 ${jobs.length}件中 ${found.length}件を表示（このブラウザ内・企業自己申告）`;
     for (const job of found) list.append(jobCard(job, draw));
     if (!found.length) list.append(el('p', '', '該当する求人がありません。絞り込みを解除するか、求人登録から登録できます。'));
@@ -203,7 +212,8 @@ function renderSearch(): void {
   prefSelect.addEventListener('change', draw);
   typeSelect.addEventListener('change', draw);
   favOnly.addEventListener('change', draw);
-  clear.addEventListener('click', () => { search.value = ''; prefSelect.value = ''; typeSelect.value = ''; favOnly.checked = false; draw(); });
+  sortSelect.addEventListener('change', draw);
+  clear.addEventListener('click', () => { search.value = ''; prefSelect.value = ''; typeSelect.value = ''; sortSelect.value = 'new'; favOnly.checked = false; draw(); });
   draw();
   page.append(controls, count, list);
   root.replaceChildren(page);
@@ -411,6 +421,59 @@ function renderMypage(): void {
   root.replaceChildren(page);
 }
 
+async function renderDashboard(): Promise<void> {
+  const page = el('section', '');
+  page.append(el('h1', '', '雇用ダッシュボード'), notice(),
+    el('p', '', '公式統計（有効求人倍率）と厚生労働省の地域別最低賃金（令和8年度）から、都道府県ランキングを表示します。求人倍率は景気や産業構造で変動し、最低賃金の発効日は都道府県ごとに異なります。最新値は出典の公式ページで確認してください。'));
+  const status = el('p', 'meta', '公式データを読み込んでいます…');
+  const body = el('div', '');
+  page.append(status, body);
+  root.replaceChildren(page);
+  try {
+    const [statsRes, wageRes] = await Promise.all([fetch('data/stats.json'), fetch('data/minimum-wage.json')]);
+    if (!statsRes.ok || !wageRes.ok) throw new Error('fetch failed');
+    const stats = (await statsRes.json()) as StatsData;
+    const wage = (await wageRes.json()) as { source: string; sourceUrl: string; fetchedAt: string; records: Array<{ prefecture: string; amount: number; previousAmount: number | null; effectiveDate: string }> };
+    const ind = stats.indicators.find((i) => i.name === '有効求人倍率');
+    const rows = PREFECTURES.map((pref, pi) => {
+      let ratio: number | null = null; let year: number | null = null; let prev: number | null = null;
+      if (ind) (ind.rows[pi] ?? []).forEach((v, j) => { if (v !== null) { prev = ratio; ratio = v; year = ind.years[j] ?? null; } });
+      const w = wage.records.find((r) => r.prefecture === pref);
+      return { pref, ratio, year, prev, wage: w?.amount ?? null, wagePrev: w?.previousAmount ?? null, effective: w?.effectiveDate ?? '' };
+    });
+    status.textContent = `出典：${stats.source}（取得日：${stats.fetchedAt}）／${wage.source}（取得・確認日：${wage.fetchedAt}）／確認状態：公式統計・公式公表値で確認`;
+    const rankCard = (title: string, sorted: typeof rows, fmt: (r: (typeof rows)[number]) => string) => {
+      const card = el('article', 'card');
+      card.append(el('h2', '', title));
+      const list = el('ol', '');
+      for (const r of sorted.slice(0, 10)) list.append(el('li', '', `${r.pref}：${fmt(r)}`));
+      card.append(list);
+      return card;
+    };
+    const byRatio = [...rows].filter((r) => r.ratio !== null).sort((a, b) => (b.ratio ?? 0) - (a.ratio ?? 0));
+    const byWage = [...rows].filter((r) => r.wage !== null).sort((a, b) => (b.wage ?? 0) - (a.wage ?? 0));
+    const grid = el('div', 'card-grid');
+    grid.append(
+      rankCard('有効求人倍率が高い都道府県（最新年）', byRatio, (r) => `${r.ratio}倍（${r.year}年${r.prev !== null && r.ratio !== null ? `・前年差 ${(r.ratio - r.prev >= 0 ? '+' : '') + (r.ratio - r.prev).toFixed(2)}` : ''}）`),
+      rankCard('地域別最低賃金が高い都道府県（令和8年度）', byWage, (r) => `${r.wage?.toLocaleString()}円（発効 ${r.effective}${r.wagePrev !== null && r.wage !== null ? `・前年度比 +${r.wage - r.wagePrev}円` : ''}）`),
+      rankCard('有効求人倍率が低い都道府県（最新年）', [...byRatio].reverse(), (r) => `${r.ratio}倍（${r.year}年）`),
+      rankCard('地域別最低賃金が低い都道府県（令和8年度）', [...byWage].reverse(), (r) => `${r.wage?.toLocaleString()}円（発効 ${r.effective}）`),
+    );
+    body.append(grid);
+    const csvBtn = el('button', 'button secondary', '47都道府県の雇用指標をCSVで保存'); csvBtn.type = 'button';
+    csvBtn.addEventListener('click', () => {
+      const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+      const lines = [['都道府県', '有効求人倍率', '対象年', '地域別最低賃金（円）', '発効日', '出典', '取得日'].map(esc).join(',')];
+      for (const r of rows) lines.push([r.pref, r.ratio === null ? '' : String(r.ratio), r.year === null ? '' : String(r.year), r.wage === null ? '' : String(r.wage), r.effective, `${stats.source}／${wage.source}`, wage.fetchedAt].map(esc).join(','));
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'japan-work-dashboard.csv'; a.click(); URL.revokeObjectURL(a.href);
+    });
+    body.append(csvBtn, el('p', 'meta', '値がない都道府県はデータなしとして扱い、0とは表示しません。'));
+  } catch {
+    status.textContent = '公式データの読み込みに失敗しました。実データページで再確認してください。';
+  }
+}
+
 function renderSources(): void {
   const page = el('section', '');
   page.append(el('h1', '', 'データソース・更新状況'), notice(),
@@ -574,6 +637,7 @@ function route(): void {
   else if (hash.startsWith('#/regions')) void renderRegions();
   else if (hash.startsWith('#/register')) renderRegister();
   else if (hash.startsWith('#/mypage')) renderMypage();
+  else if (hash.startsWith('#/dashboard')) void renderDashboard();
   else if (hash.startsWith('#/data')) void renderData();
   else if (hash.startsWith('#/sources')) renderSources();
   else if (hash.startsWith('#/about')) renderAbout();
