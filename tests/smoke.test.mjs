@@ -58,3 +58,10 @@ test('応募メモ・希望条件マッチ補助・企業確認チェックリ�
   assert.match(main, /企業確認チェックリスト/);
   assert.match(main, /houjin-bangou\.nta\.go\.jp/);
 });
+test('求人編集・削除、企業一覧、最低賃金チェックがある', () => {
+  assert.match(main, /#\/edit\//);
+  assert.match(main, /求人を削除/);
+  assert.match(main, /renderCompanies/);
+  assert.match(main, /最低賃金チェック（令和8年度/);
+  assert.match(main, /特定最低賃金が優先/);
+});
