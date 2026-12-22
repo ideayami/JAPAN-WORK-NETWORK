@@ -50,3 +50,11 @@ test('雇用ダッシュボードと求人検索の並び替えがある', () =>
   assert.equal(wage.fetchedAt, '2026-12-21');
   assert.equal(wage.records.length, 47);
 });
+test('応募メモ・希望条件マッチ補助・企業確認チェックリストがある', () => {
+  assert.match(main, /japan-work-network:applications/);
+  assert.match(main, /応募メモ一覧/);
+  assert.match(main, /キーワード一致の検索補助/);
+  assert.match(main, /自動選別は行いません/);
+  assert.match(main, /企業確認チェックリスト/);
+  assert.match(main, /houjin-bangou\.nta\.go\.jp/);
+});

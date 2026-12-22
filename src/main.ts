@@ -11,6 +11,7 @@ const SOURCES = [
   { name: 'ハローワークインターネットサービス', url: 'https://www.hellowork.mhlw.go.jp/', note: '公開求人・職業紹介関連情報' },
   { name: 'e-Stat（政府統計）', url: 'https://www.e-stat.go.jp/', note: '労働力・雇用統計' },
   { name: 'gBizINFO', url: 'https://info.gbiz.go.jp/', note: '企業情報' },
+  { name: '法人番号公表サイト（国税庁）', url: 'https://www.houjin-bangou.nta.go.jp/', note: '法人名・所在地・法人番号の公式確認' },
   { name: 'ハロートレーニング（厚生労働省）', url: 'https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/koyou_roudou/jinzaikaihatsu/hellotraining_top.html', note: '公共職業訓練・求職者支援訓練の公式案内' },
   { name: '職業情報提供サイト（job tag）', url: 'https://shigoto.mhlw.go.jp/User/', note: '500を超える職業の仕事内容・スキル等の公式情報' },
 ];
@@ -105,6 +106,14 @@ function loadFavorites(): string[] {
 function toggleFavorite(id: string): void {
   const favs = loadFavorites();
   localStorage.setItem('japan-work-network:favorites', JSON.stringify(favs.includes(id) ? favs.filter((f) => f !== id) : [...favs, id]));
+}
+interface ApplicationMemo { status: string; memo: string; updatedAt: string }
+function loadApplications(): Record<string, ApplicationMemo> {
+  try { const v = JSON.parse(localStorage.getItem('japan-work-network:applications') ?? '{}') as Record<string, ApplicationMemo>; return v && typeof v === 'object' ? v : {}; } catch { return {}; }
+}
+function saveApplication(id: string, memo: ApplicationMemo): void {
+  const all = loadApplications(); all[id] = memo;
+  localStorage.setItem('japan-work-network:applications', JSON.stringify(all));
 }
 function jobCard(job: Job, onChange?: () => void): HTMLElement {
   const card = el('article', 'card');
@@ -236,6 +245,22 @@ function renderJobDetail(id: string): void {
     el('p', '', `企業確認状況：${job.status}。企業自己申告のため、会社名・所在地・連絡先を公式情報でも確認してください。`),
     el('p', '', '応募にあたって保証金・研修費・物品購入などの金銭を要求された場合は、支払わずにハローワークや消費生活センター等へ相談してください。'));
   page.append(check);
+  const appCard = el('article', 'card');
+  const existingApp = loadApplications()[job.id];
+  appCard.append(el('h2', '', '応募メモ（このブラウザ内・非公開）'),
+    el('p', 'meta', '検討状況とメモはこのブラウザ内にのみ保存され、企業や運営者へ送信されません。応募そのものは公式応募ページから行ってください。'));
+  const appStatus = el('select', 'input'); appStatus.setAttribute('aria-label', '検討状況');
+  for (const st of ['検討中', '応募済み', '面接予定', '結果待ち', '見送り']) { const opt = el('option', '', st); opt.value = st; appStatus.append(opt); }
+  if (existingApp) appStatus.value = existingApp.status;
+  const appMemo = el('input', 'input'); appMemo.placeholder = 'メモ（任意・個人情報は書かない）'; appMemo.value = existingApp?.memo ?? '';
+  const appSave = el('button', 'button secondary', '応募メモを保存'); appSave.type = 'button';
+  const appMsg = el('p', 'meta', existingApp ? `保存済み：${existingApp.status}（更新日：${existingApp.updatedAt}）` : '');
+  appSave.addEventListener('click', () => {
+    saveApplication(job.id, { status: appStatus.value, memo: appMemo.value.trim(), updatedAt: new Date().toISOString().slice(0, 10) });
+    appMsg.textContent = '応募メモを保存しました（このブラウザ内・非公開）。マイページで一覧できます。';
+  });
+  appCard.append(appStatus, appMemo, appSave, appMsg);
+  page.append(appCard);
   const reportCard = el('article', 'card');
   reportCard.append(el('h2', '', 'この求人を通報（このブラウザ内に記録）'),
     el('p', 'meta', '通報内容はこのブラウザ内にのみ記録され、運営者へ自動送信されません。緊急性のある被害は警察・消費生活センター・ハローワークへ直接相談してください。'));
@@ -262,6 +287,15 @@ function renderCompany(name: string): void {
   page.append(el('h1', '', name || '企業名未入力'), notice(),
     el('p', '', `このブラウザ内に登録された求人：${jobs.length}件。企業確認状況は各求人の表示を確認してください（企業自己申告・未確認が基本です）。`),
     el('p', 'meta', '企業情報は gBizINFO 等の公式情報でも確認できます。データソースページから公式ページを開けます。'));
+  const checklist = el('article', 'card');
+  checklist.append(el('h2', '', '企業確認チェックリスト'),
+    el('p', '', '□ 法人名・所在地が公式情報と一致するか'), el('p', '', '□ 公式応募ページのドメインが企業の公式サイトと一致するか'),
+    el('p', '', '□ 給与・労働時間・休日などの労働条件が明示されているか'), el('p', '', '□ 応募時に保証金・研修費などの金銭要求がないか'),
+    el('p', 'meta', '確認日：2026-12-22／確認状態：公式ページへのリンクで確認可能（企業ごとの確認結果は未確認のため各自で確認してください）'));
+  const gbiz = el('a', 'button secondary', 'gBizINFOで企業情報を確認'); gbiz.href = 'https://info.gbiz.go.jp/'; gbiz.target = '_blank'; gbiz.rel = 'noopener noreferrer';
+  const houjin = el('a', 'button secondary', '法人番号公表サイトで確認'); houjin.href = 'https://www.houjin-bangou.nta.go.jp/'; houjin.target = '_blank'; houjin.rel = 'noopener noreferrer';
+  const linkRow = el('div', 'row'); linkRow.append(gbiz, houjin); checklist.append(linkRow);
+  page.append(checklist);
   const list = el('div', 'card-grid');
   for (const job of jobs) list.append(jobCard(job, () => renderCompany(name)));
   if (!jobs.length) list.append(el('p', '', 'この企業の登録求人はありません。'));
@@ -418,6 +452,37 @@ function renderMypage(): void {
   for (const job of favJobs) list.append(jobCard(job, renderMypage));
   if (!favJobs.length) list.append(el('p', '', 'お気に入りの求人はまだありません。求人検索で「お気に入りに保存」を押すとここに表示されます。'));
   page.append(list);
+  page.append(el('h2', '', '希望条件に近い求人（キーワード一致の検索補助）'),
+    el('p', 'meta', '保存した希望条件・スキルのキーワードが求人本文に含まれる件数順に表示する検索補助です。採用・不採用の判断や自動選別は行いません。希望条件は空白・読点で区切ると複数キーワードとして扱います。'));
+  const keywords = `${saved.desired} ${saved.skills}`.split(/[\s、,／/]+/).map((k) => k.trim()).filter((k) => k.length >= 2);
+  const matchList = el('div', 'card-grid');
+  if (!keywords.length) matchList.append(el('p', '', '希望条件・スキルを保存すると、キーワードが一致する登録求人がここに表示されます。'));
+  else {
+    const scored = loadJobs().map((job) => {
+      const text = `${job.title} ${job.company} ${job.region} ${job.type} ${job.description}`;
+      const hit = keywords.filter((k) => text.includes(k));
+      return { job, hit };
+    }).filter((r) => r.hit.length > 0).sort((a, b) => b.hit.length - a.hit.length);
+    for (const r of scored.slice(0, 10)) {
+      const wrap = el('div', '');
+      wrap.append(el('p', 'meta', `一致キーワード：${r.hit.join('、')}（${r.hit.length}件）`), jobCard(r.job, renderMypage));
+      matchList.append(wrap);
+    }
+    if (!scored.length) matchList.append(el('p', '', 'キーワードが一致する登録求人はありませんでした（このブラウザ内の登録分のみ対象）。'));
+  }
+  page.append(matchList);
+  page.append(el('h2', '', '応募メモ一覧（このブラウザ内・非公開）'));
+  const apps = loadApplications();
+  const appJobs = loadJobs().filter((j) => apps[j.id]);
+  const appList = el('div', 'card-grid');
+  for (const job of appJobs) {
+    const a = apps[job.id]!;
+    const wrap = el('div', '');
+    wrap.append(el('p', 'meta', `検討状況：${a.status}／メモ：${a.memo || 'なし'}／更新日：${a.updatedAt}`), jobCard(job, renderMypage));
+    appList.append(wrap);
+  }
+  if (!appJobs.length) appList.append(el('p', '', '応募メモはまだありません。求人詳細ページで検討状況を保存できます。'));
+  page.append(appList);
   root.replaceChildren(page);
 }
 
